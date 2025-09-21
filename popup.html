@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            width: 300px;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+
+        input[type="number"], input[type="text"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .start-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        .stop-btn {
+            background-color: #f44336;
+            color: white;
+        }
+
+        .start-btn:hover {
+            background-color: #45a049;
+        }
+
+        .stop-btn:hover {
+            background-color: #da190b;
+        }
+
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+            margin: 15px 0;
+        }
+
+        .active {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .inactive {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .info {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .countdown {
+            text-align: center;
+            font-size: 14px;
+            color: #333;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h3>🔄 자동 새로고침</h3>
+    </div>
+
+    <div class="control-group">
+        <label for="interval">새로고침 간격 (초)</label>
+        <input type="number" id="interval" min="1" max="3600" value="30">
+    </div>
+
+    <div class="control-group">
+        <label for="stopTexts">중지 텍스트 (쉼표로 구분)</label>
+        <input type="text" id="stopTexts" placeholder="일반실, 특실, 입석, 좌석" value="일반실, 특실, 입석, 좌석">
+    </div>
+
+    <div class="button-group">
+        <button id="startBtn" class="start-btn">시작</button>
+        <button id="stopBtn" class="stop-btn">중지</button>
+    </div>
+
+    <div id="status" class="status inactive">
+        현재 페이지의 자동 새로고침이 비활성화되어 있습니다
+    </div>
+
+    <div id="countdown" class="countdown"></div>
+
+    <div class="info">
+        • 현재 탭에서만 작동<br>
+        • 설정한 텍스트가 발견되면 자동 중지<br>
+        • 페이지 상단에 알림 표시
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

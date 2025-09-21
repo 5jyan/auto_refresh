@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', async function() {
+document.addEventListener('DOMContentLoaded', function() {
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
     const intervalInput = document.getElementById('interval');
@@ -6,32 +6,70 @@ document.addEventListener('DOMContentLoaded', async function() {
     const statusDiv = document.getElementById('status');
     const countdownDiv = document.getElementById('countdown');
 
-    // 현재 탭 ID 가져오기
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tabId = tab.id;
+    console.log('DOM 로드됨, 버튼 요소들 확인:', {
+        startBtn: !!startBtn,
+        stopBtn: !!stopBtn,
+        statusDiv: !!statusDiv
+    });
 
-    // 저장된 설정 불러오기 및 현재 상태 확인
-    const result = await chrome.storage.local.get([`refresh_${tabId}`]);
-    const refreshData = result[`refresh_${tabId}`];
+    let tabId = null;
 
-    // content script에 현재 상태 확인 요청
-    let isCurrentlyActive = false;
-    try {
-        const response = await chrome.tabs.sendMessage(tabId, { action: 'checkStatus' });
-        isCurrentlyActive = response && response.active;
-    } catch (error) {
-        // content script가 응답하지 않으면 storage 데이터로 판단
-        isCurrentlyActive = refreshData && refreshData.active;
+    // 초기화 함수
+    async function initialize() {
+        try {
+            // 현재 탭 ID 가져오기
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            tabId = tab.id;
+            console.log('탭 ID:', tabId);
+
+            await checkCurrentStatus();
+        } catch (error) {
+            console.error('초기화 오류:', error);
+            updateUI(false, parseInt(intervalInput.value));
+        }
     }
 
-    if (isCurrentlyActive && refreshData) {
-        updateUI(true, refreshData.interval);
-        startCountdown(refreshData.interval);
-    } else {
-        updateUI(false, parseInt(intervalInput.value));
-        // 불일치하는 경우 storage 정리
-        if (refreshData && refreshData.active && !isCurrentlyActive) {
-            await chrome.storage.local.remove([`refresh_${tabId}`]);
+    async function checkCurrentStatus() {
+        try {
+            // 저장된 설정 불러오기 및 현재 상태 확인
+            const result = await chrome.storage.local.get([`refresh_${tabId}`]);
+            const refreshData = result[`refresh_${tabId}`];
+
+            console.log('Storage 데이터:', refreshData);
+
+            // localStorage도 확인해보기 (content script에서 사용하는 저장소)
+            let localStorageActive = false;
+            try {
+                const localResult = await chrome.scripting.executeScript({
+                    target: { tabId: tabId },
+                    func: () => {
+                        return {
+                            active: localStorage.getItem('autoRefreshActive'),
+                            interval: localStorage.getItem('autoRefreshInterval')
+                        };
+                    }
+                });
+                localStorageActive = localResult[0].result.active === 'true';
+                console.log('localStorage 상태:', localResult[0].result);
+            } catch (error) {
+                console.log('localStorage 확인 실패:', error);
+            }
+
+            // Storage 또는 localStorage 중 하나라도 활성화되어 있으면 활성 상태로 판단
+            const isActive = (refreshData && refreshData.active) || localStorageActive;
+            const interval = refreshData ? refreshData.interval : parseInt(intervalInput.value);
+
+            console.log(`최종 판단: isActive=${isActive}, interval=${interval}`);
+
+            if (isActive) {
+                updateUI(true, interval);
+                startCountdown(interval);
+            } else {
+                updateUI(false, parseInt(intervalInput.value));
+            }
+        } catch (error) {
+            console.error('상태 확인 오류:', error);
+            updateUI(false, parseInt(intervalInput.value));
         }
     }
 
@@ -132,6 +170,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // 중지 버튼 클릭
     stopBtn.addEventListener('click', async function() {
+        console.log('중지 버튼 클릭됨');
         try {
             // 설정 먼저 삭제
             await chrome.storage.local.remove([`refresh_${tabId}`]);
@@ -173,6 +212,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     });
 
     function updateUI(isActive, interval) {
+        console.log(`UI 업데이트: isActive=${isActive}, interval=${interval}`);
+
         if (isActive) {
             statusDiv.textContent = `${interval}초마다 자동 새로고침 중 (텍스트 감지 활성화)`;
             statusDiv.className = 'status active';
@@ -180,6 +221,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             stopBtn.disabled = false;
             intervalInput.disabled = true;
             stopTextsInput.disabled = true;
+            console.log('중지 버튼 활성화됨');
         } else {
             statusDiv.textContent = '현재 페이지의 자동 새로고침이 비활성화되어 있습니다';
             statusDiv.className = 'status inactive';
@@ -187,6 +229,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             stopBtn.disabled = true;
             intervalInput.disabled = false;
             stopTextsInput.disabled = false;
+            console.log('시작 버튼 활성화됨');
         }
     }
 

@@ -10,15 +10,29 @@ document.addEventListener('DOMContentLoaded', async function() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const tabId = tab.id;
 
-    // 저장된 설정 불러오기
+    // 저장된 설정 불러오기 및 현재 상태 확인
     const result = await chrome.storage.local.get([`refresh_${tabId}`]);
     const refreshData = result[`refresh_${tabId}`];
 
-    if (refreshData && refreshData.active) {
+    // content script에 현재 상태 확인 요청
+    let isCurrentlyActive = false;
+    try {
+        const response = await chrome.tabs.sendMessage(tabId, { action: 'checkStatus' });
+        isCurrentlyActive = response && response.active;
+    } catch (error) {
+        // content script가 응답하지 않으면 storage 데이터로 판단
+        isCurrentlyActive = refreshData && refreshData.active;
+    }
+
+    if (isCurrentlyActive && refreshData) {
         updateUI(true, refreshData.interval);
         startCountdown(refreshData.interval);
     } else {
         updateUI(false, parseInt(intervalInput.value));
+        // 불일치하는 경우 storage 정리
+        if (refreshData && refreshData.active && !isCurrentlyActive) {
+            await chrome.storage.local.remove([`refresh_${tabId}`]);
+        }
     }
 
     // storage 변화 감지 (텍스트 감지로 자동 중지될 때)
@@ -119,19 +133,40 @@ document.addEventListener('DOMContentLoaded', async function() {
     // 중지 버튼 클릭
     stopBtn.addEventListener('click', async function() {
         try {
-            // 현재 탭의 새로고침 중지
-            await chrome.tabs.sendMessage(tabId, {
-                action: 'stopRefresh'
-            });
-
-            // 설정 삭제
+            // 설정 먼저 삭제
             await chrome.storage.local.remove([`refresh_${tabId}`]);
+
+            // content script에 중지 명령 및 localStorage 삭제
+            try {
+                await chrome.tabs.sendMessage(tabId, {
+                    action: 'stopRefresh'
+                });
+            } catch (messageError) {
+                // content script가 응답하지 않으면 직접 스크립트 실행으로 localStorage 삭제
+                try {
+                    await chrome.scripting.executeScript({
+                        target: { tabId: tabId },
+                        func: () => {
+                            localStorage.removeItem('autoRefreshActive');
+                            localStorage.removeItem('autoRefreshInterval');
+                            localStorage.removeItem('autoRefreshStartTime');
+                            localStorage.removeItem('autoRefreshStopTexts');
+                        }
+                    });
+                } catch (scriptError) {
+                    console.log('localStorage 직접 삭제도 실패');
+                }
+            }
 
             updateUI(false, parseInt(intervalInput.value));
             stopCountdown();
         } catch (error) {
             console.error('새로고침 중지 중 오류:', error);
-            // 오류가 발생해도 UI는 업데이트
+            // 강제로 설정 삭제 시도
+            try {
+                await chrome.storage.local.remove([`refresh_${tabId}`]);
+            } catch (e) {}
+
             updateUI(false, parseInt(intervalInput.value));
             stopCountdown();
         }

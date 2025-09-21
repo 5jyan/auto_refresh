@@ -9,6 +9,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else if (message.action === 'stopRefresh') {
         stopAutoRefresh();
         sendResponse({ success: true });
+    } else if (message.action === 'checkStatus') {
+        // 현재 새로고침 활성화 상태 확인
+        const isActive = refreshInterval !== null || textCheckInterval !== null;
+        sendResponse({ active: isActive });
     }
 });
 
@@ -68,6 +72,23 @@ function stopAutoRefresh() {
     localStorage.removeItem('autoRefreshStopTexts');
 }
 
+// localStorage 변화 감지로 외부에서 중지 명령 감지
+window.addEventListener('storage', function(e) {
+    if (e.key === 'autoRefreshActive' && e.newValue === null) {
+        // localStorage에서 설정이 삭제되면 즉시 중지
+        stopAutoRefresh();
+    }
+});
+
+// 주기적으로 localStorage 확인 (storage 이벤트가 안될 경우 대비)
+setInterval(() => {
+    const isActive = localStorage.getItem('autoRefreshActive');
+    if (!isActive && (refreshInterval || textCheckInterval)) {
+        console.log('localStorage 설정이 없어서 새로고침을 중지합니다');
+        stopAutoRefresh();
+    }
+}, 1000);
+
 // 텍스트 감지 함수
 function checkForStopTexts(stopTexts) {
     const pageText = document.body.innerText || document.body.textContent || '';
@@ -110,12 +131,64 @@ function showNotification(message) {
         }
     }, 5000);
 
-    // 소리로도 알림 (선택적)
+    // 강력한 알람 소리 재생
     try {
-        const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmMZBSOq4/Kgfh8DH3m68e6hdRULLnfI6e2qlhELM4TH7+3kuXcWC2Kg4O2Nvi8FhQP/5B8AUB8AAAEACABkYXRhCgYAAIGFioVsXV90mK+skGE2NWCh0NurYRwGP5rb8sNyJQUsgc7y2Ik3CBlou+3nn00QDFC...==');
-        audio.play().catch(() => {}); // 에러 무시
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+        // 알람 패턴: 높은 주파수로 반복되는 강한 알람
+        const playAlarmBeep = (frequency, startTime, duration = 0.15) => {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.frequency.setValueAtTime(frequency, startTime);
+            oscillator.type = 'square'; // 더 날카로운 소리
+
+            gainNode.gain.setValueAtTime(0, startTime);
+            gainNode.gain.linearRampToValueAtTime(0.5, startTime + 0.01);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+
+            oscillator.start(startTime);
+            oscillator.stop(startTime + duration);
+        };
+
+        // 긴급 알람 패턴 (높은 주파수로 빠르게 반복)
+        const currentTime = audioContext.currentTime;
+
+        // 첫 번째 시리즈: 높은음 3연타
+        playAlarmBeep(1200, currentTime, 0.2);
+        playAlarmBeep(1200, currentTime + 0.25, 0.2);
+        playAlarmBeep(1200, currentTime + 0.5, 0.2);
+
+        // 잠시 쉬고
+        // 두 번째 시리즈: 더 높은음 3연타
+        playAlarmBeep(1500, currentTime + 1.0, 0.2);
+        playAlarmBeep(1500, currentTime + 1.25, 0.2);
+        playAlarmBeep(1500, currentTime + 1.5, 0.2);
+
+        // 세 번째 시리즈: 가장 높은음 연속 알람
+        playAlarmBeep(1800, currentTime + 2.0, 0.15);
+        playAlarmBeep(1800, currentTime + 2.2, 0.15);
+        playAlarmBeep(1800, currentTime + 2.4, 0.15);
+        playAlarmBeep(1800, currentTime + 2.6, 0.15);
+
     } catch (e) {
-        // 소리 재생 실패 시 무시
+        // Web Audio API 실패 시 대체 방법
+        try {
+            // 긴급성을 나타내는 간단한 반복 beep
+            for (let i = 0; i < 6; i++) {
+                setTimeout(() => {
+                    const audio = new Audio('data:audio/wav;base64,UklGRu4AAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcoAAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmMZBSOq4/Kgfh8DH3m68e6hdRULLnfI6e2qlhELM4TH7+3kuXcWC2Kg4O2Nvi8FhQP/');
+                    audio.volume = 1.0;
+                    audio.playbackRate = 1.5; // 더 빠른 재생으로 긴급함 표현
+                    audio.play().catch(() => {});
+                }, i * 300);
+            }
+        } catch (fallbackError) {
+            // 모든 방법 실패 시 무시
+        }
     }
 }
 

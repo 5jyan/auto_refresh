@@ -8,7 +8,8 @@
     "activeTab",
     "storage",
     "tabs",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
 
   "action": {
